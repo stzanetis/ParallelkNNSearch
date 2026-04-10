@@ -19,36 +19,20 @@ void printResults(const vector<vector<int>>& idx, const vector<vector<float>>& d
     }
 }
 
-void calculateDistances(const vector<vector<float>>& C, const vector<vector<float>>& Q, vector<vector<float>>& D) {
+void calculateDistances(const vector<vector<float>>& C, const vector<vector<float>>& Q, const vector<double>& CFlat, const vector<float>& CSquared, vector<vector<float>>& D) {
     int c_points = C.size();    // Number of points in C
     int q_points = Q.size();    // Number of points in Q
     int d = C[0].size();        // Number of dimensions in a point
 
-    vector<float> CSquared(c_points);          // Vector for C^2
     vector<float> QSquared(q_points);          // Vector for Q^2
-    vector<double> CQT(c_points * q_points);    // Vector for C * Q^T
+    vector<double> CQT((size_t)c_points * q_points);    // Vector for C * Q^T
 
-    // Create a flat vector for C and Q (Used for cblas_dgemm)
-    vector<double> CFlat(c_points * d), QFlat(q_points * d);
-    for (int i = 0; i < c_points; ++i) {
-        for (int j = 0; j < d; ++j) {
-            CFlat[i * d + j] = C[i][j];
-        }
-    }
+    // Create a flat vector for Q (Used for cblas_dgemm)
+    vector<double> QFlat((size_t)q_points * d);
     for (int i = 0; i < q_points; ++i) {
         for (int j = 0; j < d; ++j) {
             QFlat[i * d + j] = Q[i][j];
         }
-    }
-
-    // Calculate C^2
-    #pragma omp parallel for
-    for (int i = 0; i < c_points; i++) {
-        double sum = 0.0;
-        for (int j = 0; j < d; ++j) {
-            sum += C[i][j] * C[i][j];
-        }
-        CSquared[i] = sum;
     }
 
     // Calculate Q^2
@@ -153,11 +137,11 @@ void randomProjection(const vector<vector<float>>& C, const vector<vector<float>
     }
 }
 
-pair<vector<vector<int>>, vector<vector<float>>> knnSearch(const vector<vector<float>>& C, const vector<vector<float>>& Q, int k) {
+pair<vector<vector<int>>, vector<vector<float>>> knnSearch(const vector<vector<float>>& C, const vector<vector<float>>& Q, const vector<double>& CFlat, const vector<float>& CSquared, int k) {
     vector<vector<float>> D;
     vector<vector<int>> idx(Q.size());
     vector<vector<float>> dist(Q.size());
-    calculateDistances(C, Q, D);
+    calculateDistances(C, Q, CFlat, CSquared, D);
 
     for (int i = 0; i < Q.size(); i++) {
         vector<pair<int,float>> point_pairs;
@@ -189,6 +173,19 @@ pair<vector<vector<int>>, vector<vector<float>>> knnSearchParallel(const vector<
     int num_subQs = (q_points + (chunk_size-1)) / chunk_size; // Number of sub-Queries needed
     vector<vector<vector<float>>> subQs(num_subQs);
 
+    vector<float> CSquared(c_points);
+    vector<double> CFlat((size_t)c_points * d);
+
+    #pragma omp parallel for
+    for (int i = 0; i < c_points; ++i) {
+        double sum = 0.0;
+        for (int j = 0; j < d; ++j) {
+            CFlat[i * d + j] = C[i][j];
+            sum += C[i][j] * C[i][j];
+        }
+        CSquared[i] = sum;
+    }
+
     #pragma omp parallel for
     for (int i = 0; i < num_subQs; ++i) {
         int start_idx = i * chunk_size;
@@ -198,7 +195,7 @@ pair<vector<vector<int>>, vector<vector<float>>> knnSearchParallel(const vector<
 
     #pragma omp parallel for
     for (int i = 0; i < num_subQs; ++i) {
-        auto [subidx, subdist] = knnSearch(C, subQs[i], k);
+        auto [subidx, subdist] = knnSearch(C, subQs[i], CFlat, CSquared, k);
         for (int j = 0; j < subQs[i].size(); ++j) {
             idx[i * chunk_size + j] = subidx[j];
             dist[i * chunk_size + j] = subdist[j];

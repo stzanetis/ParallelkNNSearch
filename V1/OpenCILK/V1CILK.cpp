@@ -27,10 +27,10 @@ void calculateDistances(const vector<vector<double>>& C, const vector<vector<dou
 
     vector<double> CSquared(c_points);          // Vector for C^2
     vector<double> QSquared(q_points);          // Vector for Q^2
-    vector<double> CQT(c_points * q_points);    // Vector for C * Q^T
+    vector<double> CQT((size_t)c_points * q_points);    // Vector for C * Q^T
 
     // Create a flat vector for C and Q (Used for cblas_dgemm)
-    vector<double> CFlat(c_points * d), QFlat(q_points * d);
+    vector<double> CFlat((size_t)c_points * d), QFlat((size_t)q_points * d);
     for (int i = 0; i < c_points; ++i) {
         for (int j = 0; j < d; ++j) {
             CFlat[i * d + j] = C[i][j];
@@ -102,7 +102,7 @@ void quickSelect(vector<pair<int,double>>& point_pairs, int k) {
     }
 
     // Sort the first k elements
-    sort(point_pairs.begin(), point_pairs.begin() + k, [](const pair<int, float>& a, const pair<int, float>& b) {
+    sort(point_pairs.begin(), point_pairs.begin() + k, [](const pair<int, double>& a, const pair<int, double>& b) {
         return a.second < b.second;
     });
 }
